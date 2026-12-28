@@ -1,0 +1,9 @@
+{
+  "engine": "postgres",
+  "database_url": "postgresql://huahua_admin@127.0.0.1:5433/gbrain",
+  "embedding_model": "dashscope:text-embedding-v3",
+  "embedding_dimensions": 1024,
+  "provider_base_urls": {
+    "dashscope": "https://ws-i7v1fy9mt7mh9hxb.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"
+  }
+}

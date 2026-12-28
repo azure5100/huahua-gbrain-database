@@ -1,0 +1,19 @@
+# runtime / machine-specific (not committed)
+pg/bin/
+pg/lib/
+pg/share/
+pg/data/
+home/
+backups/
+logs/
+_tmp/
+*.dump
+*.log
+*.pid
+
+# deps
+node_modules/
+
+# OS / editor
+.DS_Store
+Thumbs.db
