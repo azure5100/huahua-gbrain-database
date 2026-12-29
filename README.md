@@ -1,5 +1,7 @@
 # huahua-gbrain-database
 
+> **v1.0.0**（2026-12-29） · [CHANGELOG](CHANGELOG.md)
+
 把个人知识库 **gbrain** 的存储后端从 **PGLite（单进程 WASM）** 迁移到 **PostgreSQL 16** 的新项目。
 目标：根治 PGLite 并发写/强杀/备份断档导致的反复损坏（第 4 次：7/6 → 8/10 → 8/30 → 12/25），
 同时**完全保留 gbrain 的命令习惯**（`get / put / query / link / embed / stats ...` 原样可用）。
@@ -121,3 +123,8 @@ node tools/gbrain-ctl.mjs dash-start   # → http://127.0.0.1:8787/
 - 安全：只绑 127.0.0.1，无认证（本机用即可，别暴露外网）
 
 > 桌面版 Streamlit 管理工具（`C:\Users\cosmo\Desktop\huahua-gbrain管理工机具`）的源码在仓库 `manage-tool/` 中同步一份。
+
+## 隐私声明
+
+本仓库**只包含程序代码、运维脚本与通用文档**，**不包含任何本地数据库内容**（页面正文、chunks/embedding、链接/标签数据、备份 dump、home 配置、日志）。
+这些属于个人信息，已被 `.gitignore` 排除（`pg/data/`、`home/`、`backups/`、`logs/`、`_tmp/`、`*.dump`、`*.log`）；Release 也不附带数据。
