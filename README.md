@@ -119,3 +119,5 @@ node tools/gbrain-ctl.mjs dash-start   # → http://127.0.0.1:8787/
 - API：`GET /api/status`（单次 psql 查询 ~1s）、`POST /api/action`
 - 自启：Startup 文件夹 `huahua-gbrain-dash-start.cmd` → dash-start（登录时起面板）
 - 安全：只绑 127.0.0.1，无认证（本机用即可，别暴露外网）
+
+> 桌面版 Streamlit 管理工具（`C:\Users\cosmo\Desktop\huahua-gbrain管理工机具`）的源码在仓库 `manage-tool/` 中同步一份。
