@@ -137,3 +137,57 @@
 - 便携 PG 非 Windows 服务：重启后需 `start-pg.ps1`（计划任务待加）。
 - trust 认证仅限 127.0.0.1；如需远程须改 `pg_hba.conf` 加密码/SSL。
 - 迁移脚本会整表 DELETE 后重灌——只对目标库执行，务必确认 `--url` 指向新库（默认已是 5433）。
+
+
+## 10. 补充（2026-12-29）：数据同步 / 双入口 / 常驻说明 / 旧 PGLite 修复 / 单进程
+
+### 10.1 12-29 数据同步（从抢救后的 PGLite → PG）
+
+- 源快照：`_tmp/pglite-snapshot-20261229`（12-29 20:28 WAL 损坏、pg_resetwal 抢救后的源库：pages 535 / chunks 2380 / links 106 / tags 608；hub 的 `compiled_truth` TOAST 缺块）
+- 脚本：`scripts/sync-pglite-to-pg.mjs` —— 对 `pages.compiled_truth` 做逐行读 + 占位容错（批量 SELECT 整体失败），其余表整表重灌；`tags` 608→593（去重 15 条重复 `(page_id,tag)`）
+- 从本地 md 补 5 页：`on-device-local-llm-hub`（`hub-current.md`，26.6KB，38 节点版）、`chips-abliteration-research-20261229`、`glimmer15-vs-qwen4-qwen38-32gb-local-coding-20261223`、`muse-glimmer15-30b-release-20261222`、`handoff-on-device-llm-kb`
+- 同步后：**Pages 533 / Chunks 2403 / Embedded 2403（100%）/ Links 106 / Tags 359 / Timeline 5**；之后又录入 `gbrain-pi-interface-switch-20261229` → 534 pages / 2405 chunks
+- 详见 `reports/SYNC_REPORT_20261229.md`
+
+### 10.2 gbrain 的两个入口：CLI 与 MCP stdio（同一份代码、同一份 config）
+
+| 入口 | 形态 | 谁在用 | 读配置 |
+|---|---|---|---|
+| **CLI** | `gbrain <cmd>`（`~/.bun/bin/gbrain.exe` 或 `bun run src/cli.ts <cmd>`） | **pi**（bash 里直接调） | `~/.gbrain/config.json` |
+| **MCP stdio** | `gbrain serve`（stdio JSON-RPC 长驻子进程） | Claude Code（`~/.claude/settings.json` → `mcpServers.gbrain`）、DSH（`D:\DSH\dsh-home\gbrain-mcp\serve-gbrain.cmd`） | 同一个 `~/.gbrain/config.json` |
+
+- pi 没有配 gbrain MCP（`pi mcp list` → No MCP servers configured；`~/.pi/agent/mcp.json` 不存在）；本 pi 会话的 gbrain 调用全部是 bash 调 `gbrain` CLI
+- **12-29 变更**：`~/.pi/agent/settings.json` 加
+  `"shellCommandPrefix": "export GBRAIN_DATABASE_URL='postgresql://huahua_admin@127.0.0.1:5433/gbrain'"`
+  （备份 `~/.pi/agent/settings.json.bak-20261229`）→ pi 的每条 bash 命令都带该变量，gbrain 自动走 PG 5433；**只影响 pi**，不动 config.json 和其它入口。新会话 / `/reload` 生效；回滚 = 恢复备份或 `unset GBRAIN_DATABASE_URL`
+- 观察期现状：**pi CLI → PG（534 页）；Claude Code / DSH MCP → 旧 PGLite（533 页）**。两者此刻内容基本一致，但之后各自写入会分叉。试用结束统一方案：把 `~/.gbrain/config.json` 改成 `engine: postgres` + `database_url`，再撤掉 pi 的 shellCommandPrefix
+
+### 10.3 MCP 需要常驻进程吗？—— 不需要
+
+- stdio MCP 是**客户端按需 spawn 的子进程**：Claude Code / DSH 启动时拉起 `bun run src/cli.ts serve`，客户端退出它也退出；不开客户端时没有 serve 进程（当前实测 0 个）
+- 也正是它「客户端开着就一直在」的特性，过去配合 PGLite 单进程会长期占锁 → 是历次写坏的诱因之一
+- 如果确实想要常驻 MCP 服务，可用 `gbrain serve --http`（HTTP 模式），当前未配置
+- **需要常驻的是数据库**：huahua-gbrain-database 的便携 PostgreSQL 16（127.0.0.1:5433，**不是 Windows 服务**）
+  - 登录自启：`Start Menu\Startup\huahua-gbrain-pg-start.cmd` → `scripts\start-pg.ps1`
+  - 计划任务：`HuahuaGBrainPGBackup`（每日 21:30）/ `HuahuaGBrainPGHealth`（每日 09:10）
+  - 关掉影响：所有指向 5433 的客户端（pi 的 gbrain CLI、`bin\gbrain.cmd`、体检）连不上；旧 PGLite 的 MCP 不受影响
+  - 启停/状态：`scripts\start-pg.ps1` / `stop-pg.ps1` / `status-pg.ps1`
+
+### 10.4 旧 PGLite 修复（12-29 23:xx，重建）
+
+- 问题：12-29 20:28 WAL 损坏后 hub 的 `compiled_truth` TOAST 缺块（`unexpected chunk number 2 ... pg_toast_16806`），且丢了 4 页
+- 修法：用 PG 的健康数据重建全新 PGLite —— `gbrain init --pglite --path brain.pglite.new` → `scripts/restore-pg-to-pglite.mjs` 全表拷贝 3812 行 → 换入 `~/.gbrain/brain.pglite`（config.json 从备份还原）
+- 结果：旧 PGLite `gbrain stats` = 533 pages / 2403 chunks / 106 links；`get on-device-local-llm-hub` 正常、`query "CHiPS abliteration"` 命中、丢失 4 页补回；与 PG 一致
+- 留存：`~/.gbrain/brain.pglite.broken-20261229-hub-toast`、`~/.gbrain/backups/brain.pglite.before-repair-20261229-2230`、`~/.gbrain/config.json.bak-20261229-repair`
+- 新增脚本：`scripts/restore-pg-to-pglite.mjs`
+
+### 10.5 「只能单进程」是 PGLite 的限制，不是 gbrain 的
+
+| | PGLite 后端（默认） | PostgreSQL 后端（huahua-gbrain-database） |
+|---|---|---|
+| 进程/并发 | 单进程、单连接；靠 `.gbrain-lock` 互斥 | 多连接并发 |
+| 部署 | 零依赖，数据是文件 `~/.gbrain/brain.pglite` | 需常驻 PostgreSQL（便携版 5433） |
+| 崩溃安全 | WASM + 文件系统模拟 WAL，强杀易损（2026 年 4 次同类故障） | 原生 WAL/checkpoint，崩溃可恢复 |
+| 备份 | 需停进程冷拷贝 | `pg_dump` 在线备份 |
+
+gbrain 的核心优势（local-first、CLI+MCP 双入口、typed link 图、hybrid 检索、embedding、time line、audit、多 agent 共用）与存储后端解耦，换 PG 后不变。**以后避免 PGLite 并发写；等 pi 试用结束统一到 PG，旧 PGLite 归档。**

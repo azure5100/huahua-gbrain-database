@@ -24,7 +24,7 @@ if (-not $latest) { Log "FAIL no backup"; $ok = $false }
 else {
   $ageH = ((Get-Date) - $latest.LastWriteTime).TotalHours
   if ($ageH -gt 26) { Log ("FAIL backup stale {0:0.0}h: {1}" -f $ageH, $latest.Name); $ok = $false }
-  else { Log ("OK backup {0} age={1:0.1}h size={2}" -f $latest.Name, $ageH, $latest.Length) }
+  else { Log ("OK backup {0} age={1:0.0}h size={2}" -f $latest.Name, $ageH, $latest.Length) }
 }
 
 if ($ok) { Log "HEALTHCHECK PASS"; exit 0 } else { Log "HEALTHCHECK FAIL"; exit 1 }

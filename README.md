@@ -89,3 +89,33 @@ scripts\start-pg.ps1
 - 迁移时源 PGLite 快照有历史脏数据（`ingest_log` 重复 id 1 条、`tags` 重复 15 条），已去重/重分配 id（详见 `MIGRATION_REPORT.md`）。
 
 *详细报告见 [MIGRATION_REPORT.md](MIGRATION_REPORT.md)*
+
+
+## 生命周期管理工具 + 可视化面板（2026-12-29）
+
+### `tools/gbrain-ctl.mjs`（零依赖 Node CLI）
+
+```bash
+node tools/gbrain-ctl.mjs status          # 服务状态 + gbrain 指标 + 最新备份
+node tools/gbrain-ctl.mjs start|stop|restart
+node tools/gbrain-ctl.mjs backup          # 调 scripts\backup-pg.ps1
+node tools/gbrain-ctl.mjs health          # 调 scripts\healthcheck.ps1
+node tools/gbrain-ctl.mjs logs [pg|backup|health|dash] [N]
+node tools/gbrain-ctl.mjs dash            # 前台运行面板
+node tools/gbrain-ctl.mjs dash-start [--port 8787]   # 后台运行面板（写 logs\dash.pid）
+node tools/gbrain-ctl.mjs dash-stop|dash-status
+node tools/gbrain-ctl.mjs autostart-status          # 查看自启/计划任务
+```
+
+### `tools/gbrain-dash.mjs` + `tools/dashboard.html`（可视化面板）
+
+```bash
+node tools/gbrain-ctl.mjs dash-start   # → http://127.0.0.1:8787/
+```
+
+- 仅监听 `127.0.0.1`；自动刷新 3s（页面可勾选关闭）；无外部 CDN 依赖，离线可用
+- 展示：运行状态/启动时间/Uptime、端口、DB 大小、连接数、缓存命中；Pages/Chunks/Embedded 覆盖率/Links/Tags/Timeline；页面类型分布；最近更新页面；表大小 Top8；备份列表（>26h 告警）；pg/backup/healthcheck 日志尾部；趋势 sparkline（pages/chunks/links 最近采样）
+- 按钮：启动 / 停止 / 重启 / 备份 / 体检（POST `/api/action`，内部调 gbrain-ctl）
+- API：`GET /api/status`（单次 psql 查询 ~1s）、`POST /api/action`
+- 自启：Startup 文件夹 `huahua-gbrain-dash-start.cmd` → dash-start（登录时起面板）
+- 安全：只绑 127.0.0.1，无认证（本机用即可，别暴露外网）

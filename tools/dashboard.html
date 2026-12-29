@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>huahua-gbrain-database · 实时状态面板</title>
+<style>
+  :root { --bg:#0e1116; --card:#161a22; --card2:#1c2230; --line:#262e3c; --text:#e6e8ee; --muted:#8b95a7; --ok:#34d399; --warn:#fbbf24; --bad:#f87171; --accent:#60a5fa; --accent2:#a78bfa; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font: 14px/1.5 -apple-system,"Segoe UI",system-ui,"Microsoft YaHei",sans-serif; }
+  header { display:flex; flex-wrap:wrap; align-items:center; gap:12px 20px; padding:14px 22px; border-bottom:1px solid var(--line); background:#11151c; position:sticky; top:0; z-index:9; }
+  .brand { font-size:17px; font-weight:700; letter-spacing:.2px; }
+  .brand .sub { font-size:12px; font-weight:400; color:var(--muted); margin-left:8px; }
+  .pill { display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; border:1px solid var(--line); font-size:12px; color:var(--muted); }
+  .dot { width:9px; height:9px; border-radius:50%; background:#555; display:inline-block; }
+  .dot.ok { background:var(--ok); box-shadow:0 0 8px var(--ok); } .dot.bad { background:var(--bad); box-shadow:0 0 8px var(--bad); }
+  .spacer { flex:1 1 auto; }
+  .actions { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  button { background:var(--card2); color:var(--text); border:1px solid var(--line); padding:6px 11px; border-radius:8px; cursor:pointer; font-size:13px; }
+  button:hover { border-color:var(--accent); }
+  button:disabled { opacity:.45; cursor:default; }
+  main { max-width:1320px; margin:0 auto; padding:16px 20px 60px; }
+  h2 { font-size:13px; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); margin:22px 0 8px; font-weight:600; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .card .k { font-size:12px; color:var(--muted); }
+  .card .v { font-size:22px; font-weight:700; margin-top:2px; font-variant-numeric:tabular-nums; }
+  .card .s { font-size:11px; color:var(--muted); margin-top:2px; word-break:break-all; }
+  .card.ok .v { color:var(--ok); } .card.warn .v { color:var(--warn); } .card.bad .v { color:var(--bad); }
+  .card.wide { grid-column: span 2; }
+  .cols2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width:900px){ .cols2{ grid-template-columns:1fr; } }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .panel .title { font-size:12px; color:var(--muted); margin-bottom:8px; }
+  .bar { display:flex; align-items:center; gap:8px; margin:5px 0; font-size:12px; }
+  .bar .lbl { width:92px; color:var(--muted); flex:none; }
+  .bar .track { flex:1; background:#0e1116; border-radius:4px; height:10px; overflow:hidden; }
+  .bar .fill { height:100%; background:linear-gradient(90deg,var(--accent),var(--accent2)); border-radius:4px; }
+  .bar .n { width:56px; text-align:right; font-variant-numeric:tabular-nums; }
+  ul.plain { list-style:none; margin:0; padding:0; }
+  ul.plain li { display:flex; justify-content:space-between; gap:10px; padding:4px 0; border-bottom:1px dashed var(--line); font-size:12px; }
+  ul.plain li:last-child { border-bottom:0; }
+  .mono { font-family:ui-monospace,Consolas,monospace; }
+  pre.log { background:#0b0e13; border:1px solid var(--line); border-radius:8px; padding:10px; margin:0; max-height:220px; overflow:auto; font-size:12px; color:#cbd5e1; white-space:pre-wrap; word-break:break-all; }
+  .muted { color:var(--muted); font-size:12px; }
+  #errbox { display:none; margin:10px 0 0; padding:8px 12px; border-radius:8px; background:#3b1d1d; color:#fecaca; border:1px solid #7f1d1d; font-size:12px; }
+  #actout { display:none; margin:10px 0 0; padding:8px 12px; border-radius:8px; background:#10222e; color:#bfdbfe; border:1px solid #1e3a8a; font-size:12px; white-space:pre-wrap; max-height:160px; overflow:auto; }
+  canvas { width:100%; height:120px; display:block; }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">🐘 huahua-gbrain-database <span class="sub">PostgreSQL 16 · 127.0.0.1:5433 · 库 gbrain</span></div>
+  <span class="pill"><span id="dot" class="dot"></span><span id="state">加载中…</span></span>
+  <span class="muted" id="updated"></span>
+  <span class="spacer"></span>
+  <div class="actions">
+    <button data-act="start">▶ 启动</button>
+    <button data-act="stop">■ 停止</button>
+    <button data-act="restart">⟳ 重启</button>
+    <button data-act="backup">💾 备份</button>
+    <button data-act="health">🩺 体检</button>
+    <label class="muted"><input type="checkbox" id="auto" checked> 自动刷新 3s</label>
+    <button id="reload">刷新</button>
+  </div>
+</header>
+<main>
+  <div id="errbox"></div>
+  <div id="actout"></div>
+
+  <h2>服务状态</h2>
+  <div class="grid" id="serverCards"></div>
+
+  <h2>知识库指标（gbrain）</h2>
+  <div class="grid" id="brainCards"></div>
+
+  <div class="cols2" style="margin-top:12px">
+    <div class="panel">
+      <div class="title">趋势（最近采样）</div>
+      <canvas id="trend" width="640" height="120"></canvas>
+      <div class="muted" id="trendLegend"></div>
+    </div>
+    <div class="panel">
+      <div class="title">页面类型分布</div>
+      <div id="types"></div>
+    </div>
+  </div>
+
+  <div class="cols2" style="margin-top:12px">
+    <div class="panel">
+      <div class="title">最近更新页面</div>
+      <ul class="plain" id="recent"></ul>
+    </div>
+    <div class="panel">
+      <div class="title">表大小 Top 8</div>
+      <div id="tables"></div>
+    </div>
+  </div>
+
+  <div class="cols2" style="margin-top:12px">
+    <div class="panel">
+      <div class="title">备份（backups/gbrain-*.dump）</div>
+      <ul class="plain" id="backups"></ul>
+    </div>
+    <div class="panel">
+      <div class="title">日志</div>
+      <pre class="log" id="logpg"></pre>
+      <div class="muted" style="margin-top:8px">backup / healthcheck</div>
+      <pre class="log" id="logbh" style="max-height:90px"></pre>
+    </div>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const fmtUptime = (s) => { s=+s||0; const d=Math.floor(s/86400), h=Math.floor(s%86400/3600), m=Math.floor(s%3600/60); return (d?d+'d ':'')+(h?h+'h ':'')+m+'m '+(s%60)+'s'; };
+const fmtBytes = (b) => b>=1e9?(b/1e9).toFixed(2)+' GB':b>=1e6?(b/1e6).toFixed(1)+' MB':b>=1e3?(b/1e3).toFixed(0)+' KB':b+' B';
+const esc = (s) => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function card(k,v,s,cls){ return `<div class="card ${cls||''}"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div><div class="s">${esc(s||'')}</div></div>`; }
+
+function render(d){
+  $('dot').className = 'dot ' + (d.up ? 'ok' : 'bad');
+  $('state').textContent = d.up ? '运行中' : '已停止';
+  $('updated').textContent = '更新 ' + new Date(d.ts).toLocaleTimeString('zh-CN');
+  $('errbox').style.display = d.error ? 'block' : 'none';
+  $('errbox').textContent = d.error ? ('⚠ ' + d.error) : '';
+
+  // server cards
+  let sc = '';
+  if (d.up && d.server) {
+    const s = d.server;
+    sc += card('运行时长', fmtUptime(s.uptime_s), '启动于 ' + new Date(s.started_at).toLocaleString('zh-CN'));
+    sc += card('DB 大小', s.db_size, s.db_size_bytes ? s.db_size_bytes.toLocaleString() + ' bytes' : '');
+    sc += card('连接数', s.conns + ' / ' + s.max_conns, '当前库会话');
+    sc += card('缓存命中', s.cache_hit + '%', 'xact_commit ' + s.xact_commit);
+    sc += card('端口', s.port, 'PostgreSQL ' + s.version);
+    sc += card('数据目录', '', s.data_dir);
+  } else {
+    sc += card('状态', '已停止', '运行 node tools/gbrain-ctl.mjs start 启动', 'bad');
+  }
+  $('serverCards').innerHTML = sc;
+
+  // brain cards
+  let bc = '';
+  if (d.up && d.metrics) {
+    const m = d.metrics; const pct = m.chunks ? Math.round(100*m.embedded/m.chunks) : 0;
+    bc += card('Pages', m.pages, '含软删共 ' + m.pages_total);
+    bc += card('Chunks', m.chunks, 'embedding 覆盖率 ' + pct + '%', pct>=99?'ok':'warn');
+    bc += card('Links', m.links, 'typed links');
+    bc += card('Tags', m.tags, 'distinct');
+    bc += card('Timeline', m.timeline, 'entries');
+    bc += card('Embedded', m.embedded, '已嵌入 chunks');
+  }
+  $('brainCards').innerHTML = bc;
+
+  // types
+  const types = d.types || {};
+  const entries = Object.entries(types).sort((a,b)=>b[1]-a[1]);
+  const mx = Math.max(1, ...entries.map(e=>e[1]));
+  $('types').innerHTML = entries.slice(0,10).map(([k,v]) => `<div class="bar"><span class="lbl">${esc(k)}</span><div class="track"><div class="fill" style="width:${Math.round(v/mx*100)}%"></div></div><span class="n">${v}</span></div>`).join('') || '<span class="muted">无数据</span>';
+
+  // recent
+  const recent = d.recent || [];
+  $('recent').innerHTML = recent.map(r => `<li><span class="mono">${esc(r.slug)}</span><span class="muted">${esc(r.type||'')} · ${esc(r.updated||'')}</span></li>`).join('') || '<li class="muted">无数据</li>';
+
+  // tables
+  const tabs = d.tables || []; const maxb = Math.max(1, ...tabs.map(t=>t.bytes||0));
+  $('tables').innerHTML = tabs.map(t => `<div class="bar"><span class="lbl">${esc(t.relname)}</span><div class="track"><div class="fill" style="width:${Math.round((t.bytes||0)/maxb*100)}%"></div></div><span class="n">${esc(t.size||'')}</span></div>`).join('') || '<span class="muted">无数据</span>';
+
+  // backups
+  const bs = d.backups || [];
+  let bh = bs.slice(0,6).map(b => `<li><span class="mono">${esc(b.name)}</span><span class="muted">${fmtBytes(b.size)} · ${b.age_h}h ago</span></li>`).join('');
+  if (d.backup_latest && d.backup_latest.age_h > 26) bh = '<li style="color:var(--warn)">⚠ 最新备份已超过 26h</li>' + bh;
+  $('backups').innerHTML = bh || '<li class="muted">还没有备份</li>';
+
+  // logs
+  $('logpg').textContent = (d.logs && d.logs.pg || []).join('\n') || '(no log)';
+  const bhL = [].concat((d.logs&&d.logs.backup)||[], ['---'], (d.logs&&d.logs.health)||[]);
+  $('logbh').textContent = bhL.join('\n');
+
+  // trend
+  drawTrend(d.history || []);
+}
+
+function drawTrend(hist){
+  const c = $('trend'); if (!c.getContext) return;
+  const ctx = c.getContext('2d');
+  const W = c.width = c.clientWidth * (window.devicePixelRatio||1), H = c.height = 120 * (window.devicePixelRatio||1);
+  ctx.clearRect(0,0,W,H);
+  if (!hist.length) { ctx.fillStyle = '#8b95a7'; ctx.font = (12*(window.devicePixelRatio||1))+'px sans-serif'; ctx.fillText('等待采样…', 10, 24); return; }
+  const pad = 8 * (window.devicePixelRatio||1);
+  const series = [
+    { key:'chunks', color:'#60a5fa' },
+    { key:'pages', color:'#34d399' },
+    { key:'links', color:'#a78bfa' },
+  ];
+  const all = [];
+  for (const s of series) for (const h of hist) all.push(h[s.key]||0);
+  const mx = Math.max(...all) * 1.05 || 1;
+  const n = hist.length;
+  for (const s of series) {
+    ctx.beginPath(); ctx.strokeStyle = s.color; ctx.lineWidth = 2 * (window.devicePixelRatio||1);
+    hist.forEach((h,i) => {
+      const x = pad + (n>1 ? i*(W-2*pad)/(n-1) : 0);
+      const y = H - pad - ((h[s.key]||0) / mx) * (H - 2*pad);
+      i ? ctx.lineTo(x,y) : ctx.moveTo(x,y);
+    });
+    ctx.stroke();
+  }
+  const last = hist[hist.length-1];
+  $('trendLegend').textContent = `samples ${n} · pages ${last.pages} · chunks ${last.chunks} · links ${last.links} · conns ${last.conns}`;
+}
+
+async function refresh(){
+  try {
+    const r = await fetch('/api/status', { cache:'no-store' });
+    const d = await r.json();
+    render(d);
+  } catch(e) {
+    $('dot').className = 'dot bad'; $('state').textContent = '面板服务器不可达'; $('errbox').style.display='block'; $('errbox').textContent = String(e);
+  }
+}
+
+document.querySelectorAll('button[data-act]').forEach(b => b.addEventListener('click', async () => {
+  const act = b.dataset.act;
+  const btns = document.querySelectorAll('button[data-act]'); btns.forEach(x => x.disabled = true);
+  const out = $('actout'); out.style.display='block'; out.textContent = `执行 ${act} …`;
+  try {
+    const r = await fetch('/api/action', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ action: act }) });
+    const j = await r.json();
+    out.textContent = (j.ok ? '✓ ' : '✗ ') + act + '\n' + (j.output || '');
+    await refresh();
+  } catch(e) { out.textContent = '✗ ' + act + ' failed: ' + e; }
+  btns.forEach(x => x.disabled = false);
+}));
+$('reload').addEventListener('click', refresh);
+let timer = setInterval(() => { if ($('auto').checked) refresh(); }, 3000);
+refresh();
+</script>
+</body>
+</html>
